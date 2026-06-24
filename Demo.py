@@ -3,7 +3,14 @@ import cv2
 import numpy as np
 import joblib
 from keras.applications import MobileNetV2
+from pathlib import Path
 from typing import Tuple
+
+
+MODEL_DIR = Path(__file__).resolve().parent / "saved_models"
+IMAGE_SIZE = 224
+CONFIDENCE_THRESHOLD = 0.6
+
 
 class NumPyNeuralNetwork:
     def __init__(self, input_dim: int, hidden_dim: int, output_dim: int):
@@ -50,35 +57,76 @@ class NumPyNeuralNetwork:
         return predicted_classes, predictions
 
 print("Memuat model optimasi GA-ANN...")
-pca = joblib.load('saved_models/pca_transformer.joblib')
-label_encoder = joblib.load('saved_models/label_encoder.joblib')
-best_weights = joblib.load('saved_models/ga_ann_best_weights.joblib')
-mobilenet = MobileNetV2(weights='imagenet', include_top=False, pooling='avg', input_shape=(224, 224, 3))
-nn = NumPyNeuralNetwork(input_dim=16, hidden_dim=32, output_dim=5)
+pca = joblib.load(MODEL_DIR / "pca_transformer.joblib")
+label_encoder = joblib.load(MODEL_DIR / "label_encoder.joblib")
+best_weights = joblib.load(MODEL_DIR / "ga_ann_best_weights.joblib")
+scaler_path = MODEL_DIR / "feature_scaler.joblib"
+feature_scaler = joblib.load(scaler_path) if scaler_path.exists() else None
+mobilenet = MobileNetV2(
+    weights="imagenet",
+    include_top=False,
+    pooling="avg",
+    input_shape=(IMAGE_SIZE, IMAGE_SIZE, 3),
+)
+
+input_dim = int(pca.n_components_)
+output_dim = len(label_encoder.classes_)
+hidden_dim, remainder = divmod(
+    len(best_weights) - output_dim,
+    input_dim + output_dim + 1,
+)
+if remainder:
+    raise ValueError("Bobot ANN tidak cocok dengan PCA dan label encoder.")
+
+nn = NumPyNeuralNetwork(
+    input_dim=input_dim,
+    hidden_dim=hidden_dim,
+    output_dim=output_dim,
+)
 print("Sistem siap.")
+
+
+def create_inference_views(image: np.ndarray) -> np.ndarray:
+    """Create views that more closely resemble the cropped training objects."""
+    height, width = image.shape[:2]
+    views = []
+
+    for scale in (1.0, 0.85, 0.70):
+        crop_height = max(1, int(height * scale))
+        crop_width = max(1, int(width * scale))
+        y1 = (height - crop_height) // 2
+        x1 = (width - crop_width) // 2
+        crop = image[y1 : y1 + crop_height, x1 : x1 + crop_width]
+        resized = cv2.resize(crop, (IMAGE_SIZE, IMAGE_SIZE))
+        views.extend((resized, cv2.flip(resized, 1)))
+
+    batch = np.asarray(views, dtype=np.float32) / 255.0
+    return (batch * 2.0) - 1.0
+
 
 def classify_trash(image):
     if image is None:
         return "Silakan unggah gambar.", {}
-        
-    resized_img = cv2.resize(image, (224, 224))
-    normalize_image = resized_img.astype(np.float32) / 255.0
-    X_batch = np.expand_dims(normalize_image, axis=0)
-    X_preprocessed = (X_batch * 2.0) - 1.0
-    
+
+    X_preprocessed = create_inference_views(image)
     raw_features = mobilenet.predict(X_preprocessed, verbose=0)
     compressed_features = pca.transform(raw_features)
-    
-    predicted_class, predictions = nn.predict_with_fallback(compressed_features, best_weights, threshold=0.6)
-    
+    if feature_scaler is not None:
+        compressed_features = feature_scaler.transform(compressed_features)
+
+    view_predictions = nn.forward(compressed_features, best_weights)
+    predictions = np.mean(view_predictions, axis=0, keepdims=True)
+    max_probability = float(np.max(predictions[0]))
+    predicted_class = int(np.argmax(predictions[0]))
+
     class_names = label_encoder.classes_
     prob_dict = {str(class_names[i]): float(predictions[0][i]) for i in range(len(class_names))}
-    
-    if predicted_class[0] == -1:
+
+    if max_probability < CONFIDENCE_THRESHOLD:
         status_msg = "Peringatan: Confidence di bawah 60%. Status: UNKNOWN (Fallback)."
     else:
-        status_msg = f"Klasifikasi Berhasil: {class_names[predicted_class[0]]}"
-        
+        status_msg = f"Klasifikasi Berhasil: {class_names[predicted_class]}"
+
     return status_msg, prob_dict
 
 with gr.Blocks(theme=gr.themes.Soft()) as interface:

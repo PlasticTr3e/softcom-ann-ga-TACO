@@ -1,2 +1,6 @@
-.venv
-./TACO
+.git/
+.venv/
+TACO/
+__pycache__/
+*.pyc
+*.log

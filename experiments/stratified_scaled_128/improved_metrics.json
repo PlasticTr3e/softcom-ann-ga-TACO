@@ -1,0 +1,44 @@
+{
+  "dataset_dir": "C:\\Users\\yazid\\OneDrive\\Documents\\SoftComp\\softcom-ann-ga-TACO\\TACO",
+  "samples": 4784,
+  "classes": [
+    "Glass",
+    "Metal",
+    "Other",
+    "Paper",
+    "Plastic"
+  ],
+  "train_size": 3062,
+  "validation_size": 768,
+  "test_size": 954,
+  "train_class_counts": {
+    "Glass": 91,
+    "Metal": 292,
+    "Other": 791,
+    "Paper": 273,
+    "Plastic": 1615
+  },
+  "validation_class_counts": {
+    "Glass": 26,
+    "Metal": 73,
+    "Other": 197,
+    "Paper": 68,
+    "Plastic": 404
+  },
+  "test_class_counts": {
+    "Glass": 27,
+    "Metal": 91,
+    "Other": 247,
+    "Paper": 85,
+    "Plastic": 504
+  },
+  "pca_components": 128,
+  "pca_variance_retained": 0.703025221824646,
+  "hidden_dim": 16,
+  "objective": "balanced_accuracy",
+  "test_accuracy": 0.559748427672956,
+  "test_balanced_accuracy": 0.553500789429582,
+  "test_macro_f1": 0.48956373120034835,
+  "best_validation_macro_f1": 0.5217115518644659,
+  "generations_run": 220
+}
